@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Ausgaben</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+:root{
+    --green:#3ddc84;
+    --red:#ff6b6b;
+    --card:#1c1c1e;
+    --bg:#121212;
+}
+
+body{
+    margin:0;
+    font-family:-apple-system, BlinkMacSystemFont, sans-serif;
+    background:var(--bg);
+    color:white;
+    padding-bottom:40px;
+}
+
+.container{
+    max-width:520px;
+    margin:auto;
+    padding:20px;
+}
+
+h1{
+    text-align:center;
+    font-weight:500;
+    margin-bottom:20px;
+}
+
+.card{
+    background:var(--card);
+    padding:18px;
+    border-radius:22px;
+    margin-bottom:20px;
+}
+
+.summary{
+    text-align:center;
+    font-size:15px;
+    line-height:1.9;
+}
+
+.income-text{color:var(--green);}
+.expense-text{color:var(--red);}
+.balance-text{}
+
+input, select, button{
+    width:100%;
+    padding:14px;
+    margin-top:12px;
+    border-radius:16px;
+    border:none;
+    font-size:16px;
+    box-sizing:border-box;
+}
+
+input, select{
+    background:#2a2a2a;
+    color:white;
+}
+
+input[type="date"]{
+    max-width:100%;
+    box-sizing:border-box;
+    padding:14px;
+    font-size:16px;
+    border-radius:16px;
+    background: #2a2a2a;
+    color:white;
+    appearance: none;
+    -webkit-appearance: none;
+}
+
+button{
+    font-weight:600;
+}
+
+button.main{
+    background:var(--green);
+    color:black;
+}
+
+button.pdf-btn{
+    background:transparent;
+    border:1px solid var(--green);
+    color:var(--green);
+}
+
+button.delete-all{
+    background:var(--red);
+    color:white;
+    margin-top:12px;
+}
+
+.entry{
+    background:var(--card);
+    padding:14px;
+    border-radius:18px;
+    margin-bottom:10px;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    font-size:15px;
+}
+
+.entry-left{
+    display:flex;
+    flex-direction:column;
+}
+
+.entry small{
+    color:#aaa;
+    font-size:12px;
+}
+
+.entry-right{
+    display:flex;
+    align-items:center;
+    gap:10px;
+}
+
+.amount.income{color:var(--green);}
+.amount.expense{color:var(--red);}
+
+.icon-btn{
+    background:none;
+    border:none;
+    color:#888;
+    font-size:18px;
+    padding:6px;
+    width:auto;
+}
+
+.button-row{
+    display:flex;
+    gap:10px;
+    margin-top:20px;
+    margin-bottom:10px;
+}
+
+.button-row button{
+    flex:1;
+    margin-top:0;
+}
+
+.delete-all-container{
+    display:flex;
+    justify-content:center;
+}
+.delete-all-container button{
+    width:50%;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>Ausgaben</h1>
+
+<div class="card summary">
+    Einnahmen: <strong id="totalIncome" class="income-text">0.00 €</strong><br>
+    Ausgaben: <strong id="totalExpense" class="expense-text">0.00 €</strong><br>
+    Saldo: <strong id="balance" class="balance-text">0.00 €</strong>
+</div>
+
+<div class="card">
+    <select id="type">
+        <option value="income">Einnahme</option>
+        <option value="expense" selected>Ausgabe</option>
+    </select>
+    <input type="text" id="description" placeholder="Beschreibung">
+    <input type="number" id="amount" placeholder="Betrag" step="0.01">
+    <input type="date" id="date">
+
+    <div class="button-row">
+        <button class="main" onclick="addEntry()">Speichern</button>
+        <button class="pdf-btn" onclick="exportPDF()">PDF Export</button>
+    </div>
+
+    <div class="delete-all-container">
+        <button class="delete-all" onclick="deleteAll()">Alle Daten löschen</button>
+    </div>
+</div>
+
+<div id="entries"></div>
+
+</div>
+
+<script>
+let entries = JSON.parse(localStorage.getItem("ausgaben")) || [];
+document.getElementById("date").valueAsDate = new Date();
+
+function save(){
+    localStorage.setItem("ausgaben", JSON.stringify(entries));
+}
+
+function updateSummary(){
+    let income=0, expense=0;
+    entries.forEach(e=>{
+        if(e.type==="income") income+=parseFloat(e.amount);
+        else expense+=parseFloat(e.amount);
+    });
+    document.getElementById("totalIncome").innerText=income.toFixed(2)+" €";
+    document.getElementById("totalExpense").innerText=expense.toFixed(2)+" €";
+
+    const saldo = income-expense;
+    const balanceElem = document.getElementById("balance");
+    balanceElem.innerText = saldo.toFixed(2)+" €";
+    if(saldo>0) balanceElem.style.color = 'var(--green)';
+    else if(saldo<0) balanceElem.style.color = 'var(--red)';
+    else balanceElem.style.color = 'white';
+}
+
+function render(){
+    const container=document.getElementById("entries");
+    container.innerHTML="";
+    entries.slice().reverse().forEach((e,index)=>{
+        const div=document.createElement("div");
+        div.className="entry";
+        div.innerHTML=`
+            <div class="entry-left">
+                <span>${e.description}</span>
+                <small>${new Date(e.date).toLocaleDateString()}</small>
+            </div>
+            <div class="entry-right">
+                <span class="amount ${e.type}">
+                    ${e.type==="income"?"+":"-"}${parseFloat(e.amount).toFixed(2)} €
+                </span>
+                <button class="icon-btn" onclick="deleteEntry(${entries.length-1 - index})">🗑</button>
+            </div>
+        `;
+        container.appendChild(div);
+    });
+    updateSummary();
+}
+
+function addEntry(){
+    const type=document.getElementById("type").value;
+    const description=document.getElementById("description").value.trim();
+    const amount=document.getElementById("amount").value;
+    const date=document.getElementById("date").value;
+    if(!description||!amount||!date) return;
+    entries.push({type,description,amount,date});
+    document.getElementById("description").value="";
+    document.getElementById("amount").value="";
+    document.getElementById("date").valueAsDate=new Date();
+    save();
+    render();
+}
+
+function deleteEntry(index){
+    if(confirm("Eintrag wirklich löschen?")){
+        entries.splice(index,1);
+        save();
+        render();
+    }
+}
+
+function deleteAll(){
+    if(confirm("Alle Einträge wirklich löschen?")){
+        entries=[];
+        save();
+        render();
+    }
+}
+
+function exportPDF(){
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
+    doc.setFontSize(18);
+    doc.text("Ausgaben Übersicht",20,20);
+
+    let y=30;
+    let totalIncome=0, totalExpense=0;
+
+    const colDesc = 70;
+    const colIncome = 120;
+    const colExpense = 160;
+
+    doc.setFontSize(12);
+    doc.text("Datum & Beschreibung",20,y);
+    doc.text("Einnahme",colIncome,y,{align:'right'});
+    doc.text("Ausgabe",colExpense,y,{align:'right'});
+    y+=8;
+
+    entries.forEach((e,i)=>{
+        if(y>280){doc.addPage(); y=20; doc.setFontSize(12);}
+        // Abwechselnd hellgrau hinterlegen
+        if(i%2===0){
+            doc.setFillColor(120,120,120); // helleres Grau
+            doc.rect(15,y-5,180,8,'F');
+        }
+
+        const line = new Date(e.date).toLocaleDateString()+" - "+e.description;
+        doc.text(line,20,y);
+        if(e.type==="income"){
+            doc.setTextColor(0,200,0);
+            doc.text(parseFloat(e.amount).toFixed(2)+" €",colIncome,y,{align:'right'});
+            totalIncome += parseFloat(e.amount);
+        }else{
+            doc.setTextColor(255,80,80);
+            doc.text(parseFloat(e.amount).toFixed(2)+" €",colExpense,y,{align:'right'});
+            totalExpense += parseFloat(e.amount);
+        }
+        doc.setTextColor(0,0,0);
+        y+=8;
+    });
+
+    y+=10;
+    doc.setFontSize(12);
+    doc.setTextColor(0,200,0);
+    doc.text("Gesamt Einnahmen: "+totalIncome.toFixed(2)+" €",20,y);
+    y+=8;
+    doc.setTextColor(255,80,80);
+    doc.text("Gesamt Ausgaben: "+totalExpense.toFixed(2)+" €",20,y);
+    y+=8;
+    doc.setTextColor(0,0,0);
+    doc.text("Saldo: "+(totalIncome-totalExpense).toFixed(2)+" €",20,y);
+    doc.save("Ausgaben.pdf");
+}
+
+// Enter-Taste im Betrag-Feld
+document.getElementById("amount").addEventListener("keypress", function(e){
+    if(e.key === "Enter"){
+        addEntry();
+    }
+});
+
+render();
+</script>
+
+</body>
+</html>
